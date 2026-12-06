@@ -55,6 +55,12 @@ CSS = """
 /* Reel's own colour, from its icon; --reel-ink is the bright one the controls are drawn in */
 :root { --reel-ink: #f4f4f7; --accent-bg-color: #5d4cf0; --accent-color: #a99bff; --accent-fg-color: #ffffff; }
 .reel-display { font-weight: 800; letter-spacing: -0.02em; }
+.reel-dim { opacity: 0.56; }
+window.reel { background-color: color-mix(in srgb, var(--window-bg-color), #5d4cf0 9%); }
+headerbar.reel-flat { background: none; box-shadow: none; }
+.reel-wordmark { font-size: 1.3em; font-weight: 900; letter-spacing: -0.04em; color: var(--accent-color); }
+.reel-welcome-title { font-size: 2em; }
+.reel-keys { font-size: 0.85em; opacity: 0.42; }
 
 .reel-stage { background: black; }
 .reel-stage statuspage { background: black; color: white; }
@@ -243,6 +249,7 @@ class Player:
 class Window(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Reel")
+        self.add_css_class("reel")
         self.set_default_size(960, 540)
         self.set_size_request(360, 240)
         self.cfg = app.cfg
@@ -318,9 +325,12 @@ class Window(Adw.ApplicationWindow):
         self.header = Adw.HeaderBar()
         self.wtitle = Adw.WindowTitle(title="Reel")
         self.header.set_title_widget(self.wtitle)
-        open_btn = Gtk.Button(icon_name="document-open-symbolic", tooltip_text="Open File (Ctrl+O)",
-                              action_name="win.open", focusable=False)
-        self.header.pack_start(open_btn)
+        self.wordmark = Gtk.Label(label="reel", margin_start=10)
+        self.wordmark.add_css_class("reel-wordmark")
+        self.header.pack_start(self.wordmark)
+        self.open_btn = Gtk.Button(icon_name="document-open-symbolic", tooltip_text="Open File (Ctrl+O)",
+                                   action_name="win.open", focusable=False)
+        self.header.pack_start(self.open_btn)
         menu = Gio.Menu()
         menu.append("Open File…", "win.open")
         menu.append("Open Network Stream…", "win.open-url")
@@ -336,12 +346,26 @@ class Window(Adw.ApplicationWindow):
 
         # empty state
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
-        empty = Adw.StatusPage(icon_name=APP_ID, title="Reel",
-                               description="Open a video or song, or drop it here")
-        empty_btn = Gtk.Button(label="Open File…", action_name="win.open", halign=Gtk.Align.CENTER)
-        empty_btn.add_css_class("pill")
-        empty_btn.add_css_class("suggested-action")
-        empty.set_child(empty_btn)
+        empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER,
+                        margin_start=24, margin_end=24, margin_bottom=32)
+        icon = Gtk.Image(pixel_size=112, margin_bottom=22)
+        svg = os.path.join(os.path.dirname(os.path.realpath(__file__)), "io.github.voidrlm.Reel.svg")
+        if os.path.exists(svg):
+            icon.set_from_file(svg)
+        else:
+            icon.set_from_icon_name(APP_ID)
+        empty.append(icon)
+        title = Gtk.Label(label="Nothing playing", css_classes=["reel-welcome-title", "reel-display"])
+        empty.append(title)
+        empty.append(Gtk.Label(label="Open a video or a song, or drop one here.", margin_top=6,
+                               wrap=True, justify=Gtk.Justification.CENTER, css_classes=["reel-dim"]))
+        buttons = Gtk.Box(spacing=10, halign=Gtk.Align.CENTER, margin_top=24)
+        buttons.append(Gtk.Button(label="Open File…", action_name="win.open",
+                                  css_classes=["pill", "suggested-action"]))
+        buttons.append(Gtk.Button(label="Open Stream…", action_name="win.open-url", css_classes=["pill"]))
+        empty.append(buttons)
+        empty.append(Gtk.Label(label="Ctrl+O to open  ·  Ctrl+L for a link  ·  Ctrl+? for all keys", margin_top=20,
+                               wrap=True, justify=Gtk.Justification.CENTER, css_classes=["reel-keys"]))
         self.stack.add_named(empty, "empty")
 
         # player stage
@@ -497,6 +521,13 @@ class Window(Adw.ApplicationWindow):
                 w.add_css_class("reel-osd")
             else:
                 w.remove_css_class("reel-osd")
+        if player:
+            self.header.remove_css_class("reel-flat")
+        else:
+            self.header.add_css_class("reel-flat")
+        self.wordmark.set_visible(not player)
+        self.open_btn.set_visible(player)
+        self.wtitle.set_visible(player)
         self.view.set_reveal_bottom_bars(player)
         self.view.set_reveal_top_bars(True)
         if not player:
