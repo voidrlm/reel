@@ -51,25 +51,55 @@ AI_TRACK = 1000  # subtitle menu value for the AI subtitles
 TAP_GAP_MS = 280  # max gap between clicks of a double/triple click
 HOLD_MS = 400  # press this long on the left/right of the video to rewind/fast-forward
 
-CSS = b"""
+CSS = """
+/* Reel's own colour, from its icon; --reel-ink is the bright one the controls are drawn in */
+:root { --reel-ink: #f4f4f7; --accent-bg-color: #5d4cf0; --accent-color: #a99bff; --accent-fg-color: #ffffff; }
+.reel-display { font-weight: 800; letter-spacing: -0.02em; }
+
 .reel-stage { background: black; }
 .reel-stage statuspage { background: black; color: white; }
 headerbar.reel-osd {
-  background: linear-gradient(to bottom, alpha(black, 0.75), alpha(black, 0));
+  background: linear-gradient(to bottom, alpha(black, 0.7), alpha(black, 0));
   color: white; box-shadow: none;
 }
-.reel-controls { padding: 18px 12px 10px 12px; }
+headerbar.reel-osd .title { font-weight: 800; letter-spacing: -0.01em; }
+headerbar.reel-osd .subtitle { opacity: 0.62; }
+headerbar.reel-osd button { color: white; }
+headerbar.reel-osd button:hover { background-color: alpha(white, 0.12); }
+
+.reel-controls { padding: 26px 20px 12px 20px; }
 .reel-controls.reel-osd {
-  background: linear-gradient(to top, alpha(black, 0.8), alpha(black, 0));
+  background: linear-gradient(to top, alpha(black, 0.82), alpha(black, 0.45) 55%, alpha(black, 0));
   color: white;
 }
-.reel-time { font-feature-settings: "tnum"; font-size: 0.92em; min-width: 3.6em; }
+.reel-time { font-feature-settings: "tnum"; font-size: 0.82em; opacity: 0.62; min-width: 3.4em; }
+.reel-osd button { color: white; box-shadow: none; }
+.reel-osd button.flat:hover, .reel-osd menubutton > button:hover { background-color: alpha(white, 0.12); }
+button.reel-step { min-width: 40px; min-height: 40px; padding: 0; border-radius: 999px; -gtk-icon-size: 18px; }
+button.reel-play { min-width: 46px; min-height: 46px; padding: 0; border-radius: 999px; -gtk-icon-size: 20px;
+  background-color: var(--reel-ink); color: #111114; box-shadow: none; }
+.reel-osd button.reel-play { color: #111114; }
+button.reel-play:hover { filter: brightness(1.1); }
+button.reel-play:active, button.reel-step:active { transform: scale(0.93); }
+button.reel-mode, menubutton.reel-mode > button { min-width: 34px; min-height: 34px; padding: 0;
+  border-radius: 999px; }
+button.reel-mode image, menubutton.reel-mode > button image { opacity: 0.8; }
+
+/* thin sliders: a 4 px line and a small round knob */
+scale.reel-thin { padding: 6px 0; }
+scale.reel-thin > trough { min-height: 4px; border-radius: 3px; background-color: alpha(white, 0.2); }
+scale.reel-thin > trough > highlight { border-radius: 3px; background-color: alpha(white, 0.8); }
+scale.reel-thin > trough > slider { min-width: 11px; min-height: 11px; margin: -4px; border-radius: 99px;
+  background-color: white; box-shadow: none; transition: transform 120ms ease; }
+scale.reel-thin:hover > trough > slider { transform: scale(1.25); }
+scale.reel-seek > trough > highlight { background-color: var(--reel-ink); }
+
 .reel-aisub { border-radius: 8px; padding: 2px 12px; }
 .reel-preview { background: linear-gradient(135deg, #3a4a5c, #1d2630 60%, #2b2220); }
 .reel-swatch { min-width: 26px; min-height: 26px; padding: 0; }
 .reel-flash {
-  background: alpha(black, 0.6); color: white; border-radius: 14px;
-  padding: 10px 20px; font-weight: bold; font-size: 1.25em;
+  background: alpha(black, 0.55); color: white; border-radius: 999px;
+  padding: 10px 22px; font-weight: 800; letter-spacing: -0.01em; font-size: 1.2em;
 }
 """
 
@@ -354,44 +384,66 @@ class Window(Adw.ApplicationWindow):
         scroll.connect("scroll", self._on_scroll)
         stage.add_controller(scroll)
 
-        # bottom controls
-        bar = Gtk.Box(spacing=6)
+        # bottom controls: the seek line with the times at its ends, and under it
+        # sound on the left, play in the middle, tracks and fullscreen on the right
+        bar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         bar.add_css_class("reel-controls")
 
-        def button(icon, tip, cb):
+        def button(icon, tip, cb, kind="reel-mode"):
             b = Gtk.Button(icon_name=icon, tooltip_text=tip, focusable=False, valign=Gtk.Align.CENTER)
-            b.add_css_class("flat")
+            b.add_css_class(kind)
+            if kind != "reel-play":
+                b.add_css_class("flat")
             b.connect("clicked", cb)
             return b
 
-        self.prev_btn = button("media-skip-backward-symbolic", "Previous (P)", lambda *_: self.step_queue(-1))
-        self.play_btn = button("media-playback-start-symbolic", "Play/Pause (Space)", lambda *_: self.toggle())
-        self.play_btn.add_css_class("circular")
-        self.next_btn = button("media-skip-forward-symbolic", "Next (N)", lambda *_: self.step_queue(1))
-        self.pos_label = Gtk.Label(label="0:00", xalign=1)
+        self.prev_btn = button("media-skip-backward-symbolic", "Previous (P)", lambda *_: self.step_queue(-1),
+                               "reel-step")
+        self.play_btn = button("media-playback-start-symbolic", "Play/Pause (Space)", lambda *_: self.toggle(),
+                               "reel-play")
+        self.next_btn = button("media-skip-forward-symbolic", "Next (N)", lambda *_: self.step_queue(1),
+                               "reel-step")
+        self.pos_label = Gtk.Label(label="0:00", xalign=0)
         self.pos_label.add_css_class("reel-time")
         self.seekbar = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1, 1)
         self.seekbar.set_draw_value(False)
         self.seekbar.set_hexpand(True)
         self.seekbar.set_focusable(False)
         self.seekbar.set_valign(Gtk.Align.CENTER)
+        self.seekbar.add_css_class("reel-thin")
+        self.seekbar.add_css_class("reel-seek")
         self.seekbar.connect("change-value", self._on_seekbar)
-        self.dur_label = Gtk.Label(label="0:00", xalign=0)
+        self.dur_label = Gtk.Label(label="0:00", xalign=1)  # the time left, as "-1:23"
         self.dur_label.add_css_class("reel-time")
         self.mute_btn = button("audio-volume-high-symbolic", "Mute (M)", lambda *_: self.toggle_mute())
         self.volbar = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
         self.volbar.set_draw_value(False)
-        self.volbar.set_size_request(90, -1)
+        self.volbar.set_size_request(96, -1)
         self.volbar.set_focusable(False)
         self.volbar.set_valign(Gtk.Align.CENTER)
+        self.volbar.add_css_class("reel-thin")
         self._vol_handler = self.volbar.connect("value-changed", self._on_volbar)
         self.tracks_btn = Gtk.MenuButton(icon_name="media-view-subtitles-symbolic", focusable=False,
                                          tooltip_text="Audio, Subtitles & Speed", valign=Gtk.Align.CENTER)
         self.tracks_btn.add_css_class("flat")
+        self.tracks_btn.add_css_class("reel-mode")
         self.full_btn = button("view-fullscreen-symbolic", "Fullscreen (F)", lambda *_: self.toggle_fullscreen())
-        for w in (self.prev_btn, self.play_btn, self.next_btn, self.pos_label, self.seekbar, self.dur_label,
-                  self.mute_btn, self.volbar, self.tracks_btn, self.full_btn):
-            bar.append(w)
+
+        line = Gtk.Box(spacing=12)
+        for w in (self.pos_label, self.seekbar, self.dur_label):
+            line.append(w)
+        bar.append(line)
+        sound = Gtk.Box(spacing=4)
+        sound.append(self.mute_btn)
+        sound.append(self.volbar)
+        steps = Gtk.Box(spacing=10)
+        for w in (self.prev_btn, self.play_btn, self.next_btn):
+            steps.append(w)
+        rest = Gtk.Box(spacing=4)
+        rest.append(self.tracks_btn)
+        rest.append(self.full_btn)
+        row = Gtk.CenterBox(start_widget=sound, center_widget=steps, end_widget=rest)
+        bar.append(row)
         self.controls = bar
         self.view.add_bottom_bar(bar)
 
@@ -586,7 +638,7 @@ class Window(Adw.ApplicationWindow):
         self.seekbar.set_range(0, 1)
         self.seekbar.set_value(0)
         self.pos_label.set_label("0:00")
-        self.dur_label.set_label("0:00")
+        self.dur_label.set_label("")
         self.wtitle.set_title(title or display_name(uri))
         self._update_subtitle_line()
         self.prev_btn.set_visible(len(self.queue) > 1)
@@ -649,7 +701,7 @@ class Window(Adw.ApplicationWindow):
         dur = self.player.duration() or 0
         value = max(0, min(value, dur))
         self._last_user_seek = time.monotonic()
-        self.pos_label.set_label(fmt_time(value))
+        self._set_times(value)
         self.ended = False
         # quick keyframe seeks while dragging, then one exact seek when the slider settles
         self.player.seek(value, accurate=False)
@@ -894,12 +946,18 @@ class Window(Adw.ApplicationWindow):
             pos = self.player.position()
             if dur:
                 self.seekbar.set_range(0, dur)
-                self.dur_label.set_label(fmt_time(dur))
             if pos is not None and time.monotonic() - self._last_user_seek > 0.6:
                 self.seekbar.set_value(pos)
-                self.pos_label.set_label(fmt_time(pos))
+                self._set_times(pos, dur)
             self._fit_window()
         return GLib.SOURCE_CONTINUE
+
+    def _set_times(self, pos, dur=None):
+        """The time gone at the left end of the seek line, the time left at the right end."""
+        dur = dur or self.player.duration()
+        self.pos_label.set_label(fmt_time(pos))
+        self.dur_label.set_label("-" + fmt_time(max(0, dur - pos)) if dur else "")
+        self.dur_label.set_tooltip_text(f"Length {fmt_time(dur)}" if dur else None)
 
     def _fit_window(self):
         """Size the window to the video once per file, so it opens without black borders."""
@@ -1099,7 +1157,7 @@ class Window(Adw.ApplicationWindow):
         self.player.seek(self._rewind_pos, accurate=False, before=True)
         self._last_user_seek = time.monotonic()
         self.seekbar.set_value(self._rewind_pos)
-        self.pos_label.set_label(fmt_time(self._rewind_pos))
+        self._set_times(self._rewind_pos)
         self._flash(f"◀◀  {fmt_time(self._rewind_pos)}", side="left", ms=0)
         return GLib.SOURCE_CONTINUE
 
@@ -1604,7 +1662,7 @@ class App(Adw.Application):
         prefs.apply_theme(self.cfg.data["theme"])
         prefs.set_hardware_decoding(self.cfg.data["hw_decode"])
         css = Gtk.CssProvider()
-        css.load_from_data(CSS, -1)
+        css.load_from_string(CSS)
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         quit_action = Gio.SimpleAction(name="quit")
