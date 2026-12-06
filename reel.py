@@ -1,4 +1,4 @@
-"""Reel: a simple video and music player (GTK 4 + libadwaita + GStreamer)."""
+"""Reel: a simple video player (GTK 4 + libadwaita + GStreamer). Videos only: music belongs in Isai."""
 import bisect
 import json
 import os
@@ -36,8 +36,9 @@ VERSION = "1.0"
 VIDEO_EXT = {".mp4", ".m4v", ".mkv", ".webm", ".avi", ".mov", ".wmv", ".flv", ".mpg", ".mpeg",
              ".ts", ".m2ts", ".mts", ".3gp", ".ogv", ".vob", ".divx", ".asf", ".rm", ".rmvb"}
 AUDIO_EXT = {".mp3", ".flac", ".ogg", ".oga", ".opus", ".m4a", ".aac", ".wav", ".wma", ".ape",
-             ".aiff", ".aif", ".mka", ".alac", ".ac3", ".dts"}
-MEDIA_EXT = VIDEO_EXT | AUDIO_EXT
+             ".aiff", ".aif", ".mka", ".alac", ".ac3", ".dts"}  # turned away: Reel plays videos only
+MEDIA_EXT = VIDEO_EXT
+NOT_VIDEO = "Reel plays videos only"
 SUB_EXT = {".srt", ".ass", ".ssa", ".vtt", ".sub", ".smi"}
 SPEEDS = ["0.5", "0.75", "1.0", "1.25", "1.5", "1.75", "2.0"]
 PLAY_FLAG_TEXT = 1 << 2
@@ -357,7 +358,7 @@ class Window(Adw.ApplicationWindow):
         empty.append(icon)
         title = Gtk.Label(label="Nothing playing", css_classes=["reel-welcome-title", "reel-display"])
         empty.append(title)
-        empty.append(Gtk.Label(label="Open a video or a song, or drop one here.", margin_top=6,
+        empty.append(Gtk.Label(label="Open a video, or drop one here.", margin_top=6,
                                wrap=True, justify=Gtk.Justification.CENTER, css_classes=["reel-dim"]))
         buttons = Gtk.Box(spacing=10, halign=Gtk.Align.CENTER, margin_top=24)
         buttons.append(Gtk.Button(label="Open File…", action_name="win.open",
@@ -378,11 +379,7 @@ class Window(Adw.ApplicationWindow):
             video = Gtk.GraphicsOffload(child=self.picture)
             if hasattr(video, "set_black_background"):
                 video.set_black_background(True)
-        self.media_stack = Gtk.Stack()
-        self.media_stack.add_named(video, "video")
-        self.audio_page = Adw.StatusPage(icon_name="audio-x-generic-symbolic")
-        self.media_stack.add_named(self.audio_page, "audio")
-        stage.set_child(self.media_stack)
+        stage.set_child(video)
         self.flash = Gtk.Label(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, visible=False,
                                can_target=False)
         self.flash.add_css_class("reel-flash")
@@ -581,9 +578,13 @@ class Window(Adw.ApplicationWindow):
         uris = [f.get_uri() for f in files]
         subs = [u for u in uris if ext_of(u) in SUB_EXT]
         media = [u for u in uris if ext_of(u) not in SUB_EXT]
+        songs = [u for u in media if ext_of(u) in AUDIO_EXT]
+        media = [u for u in media if u not in songs]
         if not media:
             if subs and self.uri:
                 self.load_subtitle(subs[0])
+            elif songs:
+                self.toast(NOT_VIDEO)
             return
         if subtitle is None and subs:
             subtitle = subs[0]
@@ -674,7 +675,6 @@ class Window(Adw.ApplicationWindow):
         self._update_subtitle_line()
         self.prev_btn.set_visible(len(self.queue) > 1)
         self.next_btn.set_visible(len(self.queue) > 1)
-        self.media_stack.set_visible_child_name("video")
         self._set_mode(True)
         self.spinner.set_visible(True)
         if p.set_state(Gst.State.PAUSED) == Gst.StateChangeReturn.FAILURE:
@@ -702,6 +702,15 @@ class Window(Adw.ApplicationWindow):
         self.want_play = True
         if not self.buffering:
             self.player.set_state(Gst.State.PLAYING)
+
+    def stop(self):
+        """Close what is open and go back to the start page."""
+        self._reset_ai()
+        self.player.set_state(Gst.State.NULL)
+        self.uri, self.queue, self.index = None, [], -1
+        self.want_play = self.prerolled = False
+        self.spinner.set_visible(False)
+        self._set_mode(False)
 
     def pause(self):
         self.want_play = False
@@ -921,22 +930,17 @@ class Window(Adw.ApplicationWindow):
                 self.spinner.set_visible(False)
                 if self.want_play:
                     self.player.set_state(Gst.State.PLAYING)
-        elif t == Gst.MessageType.TAG and not self.title_override:
-            tags = msg.parse_tag()
-            ok, title = tags.get_string(Gst.TAG_TITLE)
-            ok_a, artist = tags.get_string(Gst.TAG_ARTIST)
-            if not self.has_video and self.prerolled and ok and title:
-                self.audio_page.set_title(title)
-                if ok_a:
-                    self.audio_page.set_description(artist)
 
     def _on_preroll(self):
         pipe = self.player.pipe
         self.has_video = pipe.props.n_video > 0
-        if not self.has_video:
-            self.audio_page.set_title(self.title_override or display_name(self.uri))
-            self.audio_page.set_description("")
-            self.media_stack.set_visible_child_name("audio")
+        if not self.has_video:  # a song or a radio stream: skip it, or go back to the start page
+            if self.autoadvance and self.index + 1 < len(self.queue):
+                self.play_index(self.index + 1)
+            else:
+                self.stop()
+            self.toast(NOT_VIDEO)
+            return
         self._apply_track_preferences()
         self.pending_subtitle = None
         self._restore_ai()
@@ -1226,9 +1230,8 @@ class Window(Adw.ApplicationWindow):
     # ---- dialogs ------------------------------------------------------------------------
 
     def choose_files(self):
-        media = Gtk.FileFilter(name="Videos and Music")
+        media = Gtk.FileFilter(name="Videos")
         media.add_mime_type("video/*")
-        media.add_mime_type("audio/*")
         for e in MEDIA_EXT:
             media.add_suffix(e[1:])
         everything = Gtk.FileFilter(name="All Files")
@@ -1270,7 +1273,7 @@ class Window(Adw.ApplicationWindow):
 
     def choose_url(self):
         entry = Gtk.Entry(placeholder_text="https://…", activates_default=True, hexpand=True)
-        dialog = Adw.AlertDialog(heading="Open Network Stream", body="Paste a link to a video, song or stream.")
+        dialog = Adw.AlertDialog(heading="Open Network Stream", body="Paste a link to a video or a live stream.")
         dialog.set_extra_child(entry)
         dialog.add_response("cancel", "Cancel")
         dialog.add_response("open", "Play")
@@ -1333,7 +1336,7 @@ class Window(Adw.ApplicationWindow):
     def show_about(self):
         about = Adw.AboutDialog(application_name="Reel", application_icon=APP_ID, version=VERSION,
                                 developer_name="Arjun",
-                                comments="A simple player for videos, music and streams.")
+                                comments="A simple player for videos and streams.")
         about.present(self)
 
     # ---- settings ---------------------------------------------------------------------------

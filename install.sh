@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reel installer — a simple video and music player for GNOME.
+# Reel installer — a simple video player for GNOME.
 #
 #   Install or update:  curl -fsSL https://raw.githubusercontent.com/voidrlm/reel/main/install.sh | bash
 #   From a checkout:    ./install.sh          (runs the app from this folder)
@@ -31,9 +31,9 @@ check_optional() {
 after_install() {
     if [ "$DEFAULT" = 1 ]; then
         xdg-mime default "$APP_ID.desktop" $(sed -n 's/^MimeType=//p' "$here/$APP_ID.desktop" | tr ';' ' ')
-        echo "Reel is now your default player for videos and music."
+        echo "Reel is now your default video player."
     else
-        echo "Tip: run the installer with --default to make Reel your default video and music player."
+        echo "Tip: run the installer with --default to make Reel your default video player."
     fi
 }
 

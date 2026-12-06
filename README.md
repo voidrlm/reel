@@ -4,7 +4,7 @@
 
 # Reel
 
-**A simple, fast video and music player for Linux, with AI subtitles that run on your own PC.**
+**A simple, fast video player for Linux, with AI subtitles that run on your own PC.**
 
 No clutter, no watch history. Plays almost anything, uses your GPU for decoding, and can write
 subtitles for any video with Whisper. Nothing is uploaded.
@@ -30,7 +30,7 @@ Paste this into a terminal:
 curl -fsSL https://raw.githubusercontent.com/voidrlm/reel/main/install.sh | bash
 ```
 
-Reel appears in your app grid. To also make it your **default player** for videos and music:
+Reel appears in your app grid. To also make it your **default video player**:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/voidrlm/reel/main/install.sh | bash -s -- --default
